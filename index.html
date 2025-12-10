@@ -5,8 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
     <title>نظام الحضور بالوجه</title>
     
-    <!-- Tailwind CSS -->
+    <!-- Tailwind CSS with Config for Dark Mode -->
     <script src="https://cdn.tailwindcss.com"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class', // Enable manual dark mode toggling
+        }
+    </script>
     
     <!-- Font Awesome -->
     <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
@@ -20,10 +25,16 @@
     <style>
         body {
             font-family: 'Tajawal', sans-serif;
-            background-color: #f3f4f6;
+            background-color: #f3f4f6; /* Default Light */
             overscroll-behavior-y: none;
             user-select: none;
             -webkit-tap-highlight-color: transparent;
+            transition: background-color 0.3s;
+        }
+
+        /* Dark mode body override via CSS for areas outside app-shell if needed */
+        .dark body {
+            background-color: #111827;
         }
         
         ::-webkit-scrollbar {
@@ -31,16 +42,15 @@
             background: transparent;
         }
 
-        /* --- تعديل الكاميرا لإزالة الحواف السوداء --- */
         .video-container {
             position: relative;
             width: 100%;
-            height: 65vh; /* ارتفاع ثابت نسبي للشاشة بدلاً من نسبة العرض للطول */
-            max-height: 500px; /* حد أقصى للارتفاع */
+            height: 65vh;
+            max-height: 500px;
             border-radius: 1.5rem;
             overflow: hidden;
             box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
-            background: #222; /* لون خلفية غامق */
+            background: #000;
             display: flex;
             align-items: center;
             justify-content: center;
@@ -54,9 +64,14 @@
             min-height: 100%;
             width: auto;
             height: auto;
-            /* خدعة لضمان التمركز والملء الكامل */
-            transform: translate(-50%, -50%) scaleX(-1); 
+            /* Transform handles mirroring based on class */
+            transform: translate(-50%, -50%); 
             object-fit: cover;
+        }
+        
+        /* Mirror effect only for user-facing camera */
+        video.mirrored {
+            transform: translate(-50%, -50%) scaleX(-1);
         }
 
         canvas {
@@ -65,28 +80,30 @@
             left: 0;
             width: 100%;
             height: 100%;
-            transform: scaleX(1); /* Canvas overlays don't need mirror if coordinates are flipped manually, but usually face-api handles it. We'll keep it simple */
         }
 
         .app-shell {
             max-width: 480px;
             margin: 0 auto;
             min-height: 100vh;
-            background: white;
+            background: white; /* Light default */
             display: flex;
             flex-direction: column;
             position: relative;
+            transition: background-color 0.3s, color 0.3s;
         }
 
         .nav-item.active {
             color: #2563eb;
+        }
+        .dark .nav-item.active {
+            color: #60a5fa;
         }
         
         .nav-item.active i {
             transform: translateY(-2px);
         }
 
-        /* Loading Overlay */
         #loader {
             position: fixed;
             inset: 0;
@@ -97,6 +114,10 @@
             align-items: center;
             justify-content: center;
             transition: opacity 0.5s;
+        }
+        .dark #loader {
+            background: rgba(17, 24, 39, 0.95);
+            color: white;
         }
 
         .scan-line {
@@ -122,30 +143,69 @@
         .scanning .scan-line {
             display: block;
         }
+
+        /* Camera Controls Overlay */
+        .camera-controls {
+            position: absolute;
+            bottom: 20px;
+            right: 20px;
+            z-index: 20;
+            display: flex;
+            gap: 10px;
+        }
+        
+        .cam-btn {
+            width: 45px;
+            height: 45px;
+            border-radius: 50%;
+            background: rgba(0,0,0,0.4);
+            backdrop-filter: blur(4px);
+            color: white;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border: 1px solid rgba(255,255,255,0.2);
+            cursor: pointer;
+            transition: all 0.2s;
+        }
+        .cam-btn:active {
+            transform: scale(0.9);
+            background: rgba(0,0,0,0.6);
+        }
+
+        /* Modal classes */
+        .modal-active { display: flex !important; }
     </style>
 </head>
-<body class="text-gray-800">
+<body class="text-gray-800 dark:bg-gray-900 transition-colors duration-300">
 
     <!-- Loading Screen -->
     <div id="loader">
         <div class="animate-spin rounded-full h-16 w-16 border-t-4 border-b-4 border-blue-600 mb-4"></div>
-        <h2 class="text-xl font-bold text-gray-700">جاري تحميل النظام...</h2>
-        <p class="text-sm text-gray-500 mt-2">تحميل نماذج الذكاء الاصطناعي</p>
+        <h2 class="text-xl font-bold text-gray-700 dark:text-gray-200">جاري تحميل النظام...</h2>
+        <p class="text-sm text-gray-500 dark:text-gray-400 mt-2">تحميل نماذج الذكاء الاصطناعي</p>
     </div>
 
-    <div class="app-shell shadow-2xl">
+    <div class="app-shell shadow-2xl dark:bg-gray-900 dark:text-white dark:border-gray-800">
         
         <!-- Header -->
-        <header class="p-4 bg-white sticky top-0 z-10 border-b border-gray-100 flex justify-between items-center">
+        <header class="p-4 bg-white dark:bg-gray-900 sticky top-0 z-10 border-b border-gray-100 dark:border-gray-800 flex justify-between items-center transition-colors duration-300">
             <div>
-                <h1 class="text-xl font-bold text-gray-800">نظام الحضور الذكي</h1>
-                <p class="text-xs text-green-600 flex items-center gap-1">
+                <h1 class="text-xl font-bold text-gray-800 dark:text-white">نظام الحضور الذكي</h1>
+                <p class="text-xs text-green-600 dark:text-green-400 flex items-center gap-1">
                     <span class="w-2 h-2 bg-green-500 rounded-full animate-pulse"></span>
                     متصل بالخادم
                 </p>
             </div>
-            <div class="w-10 h-10 bg-gray-100 rounded-full flex items-center justify-center">
-                <i class="fas fa-user-shield text-gray-600"></i>
+            
+            <div class="flex gap-3">
+                <!-- Dark Mode Toggle -->
+                <button onclick="toggleDarkMode()" class="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-600 dark:text-yellow-400 transition-colors">
+                    <i id="theme-icon" class="fas fa-moon"></i>
+                </button>
+                <div class="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-full flex items-center justify-center text-gray-600 dark:text-gray-300">
+                    <i class="fas fa-user-shield"></i>
+                </div>
             </div>
         </header>
 
@@ -154,21 +214,28 @@
             
             <!-- VIEW: Attendance (Home) -->
             <div id="view-attendance" class="view-section">
-                <div class="video-container mb-4 scanning">
-                    <video id="video-auth" autoplay muted playsinline></video>
+                <div class="video-container mb-4 scanning bg-black">
+                    <video id="video-auth" autoplay muted playsinline class="mirrored"></video>
                     <canvas id="canvas-auth"></canvas>
                     <div class="scan-line"></div>
+                    
+                    <!-- Camera Flip Button -->
+                    <div class="camera-controls">
+                        <button onclick="switchCamera()" class="cam-btn">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
                 </div>
                 
                 <div class="text-center mb-6">
-                    <h3 class="text-lg font-semibold mb-1">تسجيل الحضور</h3>
-                    <p class="text-sm text-gray-500">قف أمام الكاميرا ليتم التعرف عليك</p>
+                    <h3 class="text-lg font-semibold mb-1 dark:text-white">تسجيل الحضور</h3>
+                    <p class="text-sm text-gray-500 dark:text-gray-400">قف أمام الكاميرا ليتم التعرف عليك</p>
                 </div>
 
-                <div id="auth-status" class="bg-blue-50 p-4 rounded-xl border border-blue-100 text-center hidden transition-all duration-300 transform">
+                <div id="auth-status" class="bg-blue-50 dark:bg-blue-900/30 p-4 rounded-xl border border-blue-100 dark:border-blue-800 text-center hidden transition-all duration-300 transform">
                     <i class="fas fa-check-circle text-4xl text-green-500 mb-2"></i>
-                    <h3 class="font-bold text-lg text-gray-800" id="detected-name">...</h3>
-                    <p class="text-sm text-gray-600">تم تسجيل الحضور بنجاح</p>
+                    <h3 class="font-bold text-lg text-gray-800 dark:text-white" id="detected-name">...</h3>
+                    <p class="text-sm text-gray-600 dark:text-gray-300">تم تسجيل الحضور بنجاح</p>
                     <p class="text-xs text-gray-400 mt-1" id="detected-time">Now</p>
                 </div>
 
@@ -180,23 +247,30 @@
 
             <!-- VIEW: Register (Add User) -->
             <div id="view-register" class="view-section hidden">
-                <div class="video-container mb-4 border-2 border-dashed border-gray-300 bg-gray-50">
-                    <video id="video-reg" autoplay muted playsinline></video>
+                <div class="video-container mb-4 border-2 border-dashed border-gray-300 dark:border-gray-700 bg-gray-50 dark:bg-gray-800">
+                    <video id="video-reg" autoplay muted playsinline class="mirrored"></video>
                     <canvas id="canvas-reg"></canvas>
+                    
+                     <!-- Camera Flip Button -->
+                     <div class="camera-controls">
+                        <button onclick="switchCamera()" class="cam-btn">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
                 </div>
 
                 <div class="space-y-4">
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">الاسم الكامل</label>
-                        <input type="text" id="reg-name" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="مثال: محمد أحمد">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الاسم الكامل</label>
+                        <input type="text" id="reg-name" class="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 dark:text-white transition-colors" placeholder="مثال: محمد أحمد">
                     </div>
                     
                     <div>
-                        <label class="block text-sm font-medium text-gray-700 mb-1">الرقم الوظيفي</label>
-                        <input type="number" id="reg-id" class="w-full px-4 py-3 rounded-xl bg-gray-50 border border-gray-200 focus:ring-2 focus:ring-blue-500 outline-none" placeholder="1023">
+                        <label class="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-1">الرقم الوظيفي</label>
+                        <input type="number" id="reg-id" class="w-full px-4 py-3 rounded-xl bg-gray-50 dark:bg-gray-800 border border-gray-200 dark:border-gray-700 focus:ring-2 focus:ring-blue-500 outline-none text-gray-800 dark:text-white transition-colors" placeholder="1023">
                     </div>
 
-                    <button onclick="registerUser()" id="btn-register" class="w-full bg-gray-900 text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform">
+                    <button onclick="registerUser()" id="btn-register" class="w-full bg-gray-900 dark:bg-blue-600 text-white font-bold py-4 rounded-xl shadow-lg active:scale-95 transition-transform">
                         حفظ بيانات الموظف
                     </button>
                 </div>
@@ -204,8 +278,14 @@
 
             <!-- VIEW: Logs -->
             <div id="view-logs" class="view-section hidden">
-                <h3 class="text-lg font-bold mb-4">سجل الحضور اليوم</h3>
-                <div id="logs-container" class="space-y-3">
+                <div class="flex justify-between items-center mb-4">
+                    <h3 class="text-lg font-bold dark:text-white">سجل الحضور</h3>
+                    <button onclick="showDeleteModal()" class="bg-red-50 dark:bg-red-900/20 text-red-600 dark:text-red-400 px-3 py-1 rounded-lg text-xs font-bold border border-red-200 dark:border-red-800 hover:bg-red-100 dark:hover:bg-red-900/30 flex items-center gap-1 active:scale-95 transition-transform">
+                        <i class="fas fa-trash-alt"></i> مسح السجل
+                    </button>
+                </div>
+                
+                <div id="logs-container" class="space-y-3 pb-8">
                     <div class="text-center py-8 text-gray-400">جاري تحميل البيانات...</div>
                 </div>
             </div>
@@ -213,7 +293,7 @@
         </main>
 
         <!-- Bottom Navigation -->
-        <nav class="fixed bottom-0 w-full max-w-[480px] bg-white border-t border-gray-200 flex justify-around py-3 px-2 z-40 pb-safe">
+        <nav class="fixed bottom-0 w-full max-w-[480px] bg-white dark:bg-gray-900 border-t border-gray-200 dark:border-gray-800 flex justify-around py-3 px-2 z-40 pb-safe transition-colors duration-300">
             <button onclick="switchView('attendance')" class="nav-item active flex flex-col items-center gap-1 p-2 text-gray-400 w-1/3 transition-colors">
                 <i class="fas fa-fingerprint text-xl"></i>
                 <span class="text-xs font-medium">تسجيل</span>
@@ -230,8 +310,32 @@
 
     </div>
 
+    <!-- Confirmation Modal -->
+    <div id="delete-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-black bg-opacity-60 opacity-0 transition-opacity duration-300 backdrop-blur-sm">
+        <div id="delete-modal-content" class="bg-white dark:bg-gray-800 rounded-3xl p-6 w-[85%] max-w-sm shadow-2xl transform scale-90 transition-all duration-300 border dark:border-gray-700">
+            <div class="text-center">
+                <div class="w-16 h-16 bg-red-100 dark:bg-red-900/30 text-red-500 dark:text-red-400 rounded-full flex items-center justify-center mx-auto mb-4 text-2xl shadow-inner">
+                    <i class="fas fa-exclamation-triangle"></i>
+                </div>
+                <h3 class="text-xl font-bold text-gray-800 dark:text-white mb-2">حذف جميع السجلات؟</h3>
+                <p class="text-gray-500 dark:text-gray-400 text-sm mb-6 leading-relaxed">
+                    سيتم حذف جميع سجلات الحضور المحفوظة بشكل نهائي. هل أنت متأكد من المتابعة؟
+                </p>
+                
+                <div class="flex gap-3">
+                    <button onclick="hideDeleteModal()" class="flex-1 py-3 bg-gray-100 dark:bg-gray-700 text-gray-700 dark:text-gray-200 font-bold rounded-xl hover:bg-gray-200 dark:hover:bg-gray-600 transition-colors active:scale-95">
+                        إلغاء
+                    </button>
+                    <button onclick="confirmClearLogs()" id="btn-confirm-delete" class="flex-1 py-3 bg-red-500 text-white font-bold rounded-xl hover:bg-red-600 transition-colors shadow-lg shadow-red-200 dark:shadow-none active:scale-95 flex items-center justify-center gap-2">
+                        <span>نعم، حذف</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Notification Toast -->
-    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-gray-900 text-white px-6 py-3 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-sm font-medium flex items-center gap-2 w-max max-w-[90%] justify-center">
+    <div id="toast" class="fixed top-5 left-1/2 transform -translate-x-1/2 bg-gray-900 dark:bg-gray-100 text-white dark:text-gray-900 px-6 py-3 rounded-full shadow-2xl opacity-0 pointer-events-none transition-opacity duration-300 z-50 text-sm font-medium flex items-center gap-2 w-max max-w-[90%] justify-center">
         <i class="fas fa-info-circle"></i>
         <span id="toast-msg">رسالة النظام</span>
     </div>
@@ -239,7 +343,7 @@
     <!-- Firebase Logic -->
     <script type="module">
         import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-        import { getFirestore, collection, addDoc, getDocs, query, orderBy, serverTimestamp, limit } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+        import { getFirestore, collection, addDoc, getDocs, query, orderBy, serverTimestamp, limit, deleteDoc, doc } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
         import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
 
         const firebaseConfig = {
@@ -348,13 +452,13 @@
             const container = document.getElementById('logs-container');
             
             try {
-                const q = query(collection(db, COLLECTIONS.ATTENDANCE), orderBy('timestamp', 'desc'), limit(20));
+                const q = query(collection(db, COLLECTIONS.ATTENDANCE), orderBy('timestamp', 'desc'), limit(50));
                 const snapshot = await getDocs(q);
                 
                 container.innerHTML = '';
                 
                 if (snapshot.empty) {
-                    container.innerHTML = '<div class="text-center py-4 text-gray-400">لا توجد سجلات اليوم</div>';
+                    container.innerHTML = '<div class="text-center py-4 text-gray-400 dark:text-gray-500">لا توجد سجلات اليوم</div>';
                     return;
                 }
 
@@ -363,20 +467,20 @@
                     const date = data.timestamp ? data.timestamp.toDate() : new Date();
                     
                     const el = document.createElement('div');
-                    el.className = 'bg-white p-3 rounded-xl border border-gray-100 shadow-sm flex justify-between items-center';
+                    el.className = 'bg-white dark:bg-gray-800 p-3 rounded-xl border border-gray-100 dark:border-gray-700 shadow-sm flex justify-between items-center transition-colors';
                     el.innerHTML = `
                         <div class="flex items-center gap-3">
-                            <div class="w-10 h-10 rounded-full bg-blue-100 text-blue-600 flex items-center justify-center font-bold">
+                            <div class="w-10 h-10 rounded-full bg-blue-100 dark:bg-blue-900/40 text-blue-600 dark:text-blue-300 flex items-center justify-center font-bold">
                                 ${data.name.charAt(0)}
                             </div>
                             <div>
-                                <h4 class="font-bold text-gray-800 text-sm">${data.name}</h4>
-                                <p class="text-xs text-green-600">تسجيل دخول</p>
+                                <h4 class="font-bold text-gray-800 dark:text-white text-sm">${data.name}</h4>
+                                <p class="text-xs text-green-600 dark:text-green-400">تسجيل دخول</p>
                             </div>
                         </div>
                         <div class="text-right">
-                            <p class="text-sm font-bold text-gray-800">${date.toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'})}</p>
-                            <p class="text-xs text-gray-400">${date.toLocaleDateString('ar-EG')}</p>
+                            <p class="text-sm font-bold text-gray-800 dark:text-white">${date.toLocaleTimeString('ar-EG', {hour: '2-digit', minute:'2-digit'})}</p>
+                            <p class="text-xs text-gray-400 dark:text-gray-500">${date.toLocaleDateString('ar-EG')}</p>
                         </div>
                     `;
                     container.appendChild(el);
@@ -384,6 +488,43 @@
             } catch (e) {
                 console.error(e);
                 container.innerHTML = '<div class="text-center text-red-400">فشل تحميل السجلات</div>';
+            }
+        };
+
+        window.confirmClearLogs = async () => {
+            const btn = document.getElementById('btn-confirm-delete');
+            const originalContent = btn.innerHTML;
+            
+            if(!currentUser) return;
+            
+            btn.innerHTML = '<i class="fas fa-spinner fa-spin"></i>';
+            btn.disabled = true;
+
+            try {
+                const q = query(collection(db, COLLECTIONS.ATTENDANCE));
+                const snapshot = await getDocs(q);
+                
+                const deletePromises = snapshot.docs.map(document => 
+                    deleteDoc(doc(db, COLLECTIONS.ATTENDANCE, document.id))
+                );
+                await Promise.all(deletePromises);
+
+                Object.keys(localStorage).forEach(key => {
+                    if(key.startsWith('last_log_')) {
+                        localStorage.removeItem(key);
+                    }
+                });
+
+                showToast("تم حذف جميع السجلات بنجاح");
+                fetchLogs();
+                hideDeleteModal();
+
+            } catch(e) {
+                console.error(e);
+                showToast("حدث خطأ أثناء الحذف");
+            } finally {
+                btn.innerHTML = originalContent;
+                btn.disabled = false;
             }
         };
 
@@ -395,12 +536,39 @@
 
     <!-- Main Logic Script -->
     <script>
+        // --- Dark Mode Logic ---
+        function toggleDarkMode() {
+            const html = document.documentElement;
+            const icon = document.getElementById('theme-icon');
+            
+            if (html.classList.contains('dark')) {
+                html.classList.remove('dark');
+                icon.classList.remove('fa-sun');
+                icon.classList.add('fa-moon');
+                localStorage.setItem('theme', 'light');
+            } else {
+                html.classList.add('dark');
+                icon.classList.remove('fa-moon');
+                icon.classList.add('fa-sun');
+                localStorage.setItem('theme', 'dark');
+            }
+        }
+
+        // Initialize Theme
+        if (localStorage.getItem('theme') === 'dark' || (!('theme' in localStorage) && window.matchMedia('(prefers-color-scheme: dark)').matches)) {
+            document.documentElement.classList.add('dark');
+            document.getElementById('theme-icon').classList.replace('fa-moon', 'fa-sun');
+        }
+
         // --- UI Functions ---
         function switchView(viewName) {
-            document.querySelectorAll('.nav-item').forEach(btn => btn.classList.remove('active', 'text-blue-600'));
+            document.querySelectorAll('.nav-item').forEach(btn => {
+                btn.classList.remove('active', 'text-blue-600', 'dark:text-blue-400');
+                btn.classList.add('text-gray-400');
+            });
             document.querySelectorAll('.nav-item').forEach(btn => {
                 if(btn.getAttribute('onclick').includes(viewName)) {
-                    btn.classList.add('active', 'text-blue-600');
+                    btn.classList.add('active');
                     btn.classList.remove('text-gray-400');
                 }
             });
@@ -408,12 +576,12 @@
             document.querySelectorAll('.view-section').forEach(el => el.classList.add('hidden'));
             document.getElementById(`view-${viewName}`).classList.remove('hidden');
 
+            // Reset video when switching views logic
+            stopVideo();
             if (viewName === 'attendance') {
                 startVideo(document.getElementById('video-auth'));
             } else if (viewName === 'register') {
                 startVideo(document.getElementById('video-reg'));
-            } else {
-                stopVideo();
             }
 
             if(viewName === 'logs') {
@@ -426,6 +594,30 @@
             document.getElementById('toast-msg').innerText = msg;
             toast.classList.remove('opacity-0');
             setTimeout(() => toast.classList.add('opacity-0'), 3000);
+        }
+
+        function showDeleteModal() {
+            const modal = document.getElementById('delete-modal');
+            const content = document.getElementById('delete-modal-content');
+            modal.classList.remove('hidden');
+            setTimeout(() => {
+                modal.classList.remove('opacity-0');
+                modal.classList.add('modal-active');
+                content.classList.remove('scale-90');
+                content.classList.add('scale-100');
+            }, 10);
+        }
+
+        function hideDeleteModal() {
+            const modal = document.getElementById('delete-modal');
+            const content = document.getElementById('delete-modal-content');
+            modal.classList.add('opacity-0');
+            content.classList.remove('scale-100');
+            content.classList.add('scale-90');
+            setTimeout(() => {
+                modal.classList.add('hidden');
+                modal.classList.remove('modal-active');
+            }, 300);
         }
 
         // --- Face API Setup ---
@@ -449,23 +641,28 @@
             }
         }
 
-        // --- Camera Handling ---
+        // --- Camera Handling & Flip Logic ---
         let currentStream = null;
+        let currentFacingMode = 'user'; // 'user' (front) or 'environment' (back)
 
         async function startVideo(videoElement) {
             stopVideo();
             try {
-                // Request best possible resolution to fill screen
+                // Determine logic for mirroring class
+                if (currentFacingMode === 'user') {
+                    videoElement.classList.add('mirrored');
+                } else {
+                    videoElement.classList.remove('mirrored');
+                }
+
                 currentStream = await navigator.mediaDevices.getUserMedia({ 
                     video: { 
-                        facingMode: "user",
+                        facingMode: currentFacingMode,
                         width: { ideal: 1280 }, 
                         height: { ideal: 720 } 
                     } 
                 });
                 videoElement.srcObject = currentStream;
-                
-                // Ensure canvas is resized when video plays
                 videoElement.onloadedmetadata = () => {
                    videoElement.play();
                 };
@@ -482,10 +679,20 @@
             }
         }
 
-        // --- Core: Register User ---
+        function switchCamera() {
+            currentFacingMode = currentFacingMode === 'user' ? 'environment' : 'user';
+            
+            // Restart video for current active view
+            const activeView = document.querySelector('.view-section:not(.hidden)');
+            if (activeView && (activeView.id === 'view-attendance' || activeView.id === 'view-register')) {
+                const videoEl = activeView.querySelector('video');
+                startVideo(videoEl);
+            }
+        }
+
+        // --- Core Functions (Register & Recognize) ---
         async function registerUser() {
             if (!modelsLoaded) return showToast("النظام قيد التحميل...");
-            
             const name = document.getElementById('reg-name').value;
             const id = document.getElementById('reg-id').value;
             const video = document.getElementById('video-reg');
@@ -498,24 +705,18 @@
             btn.disabled = true;
 
             try {
-                // Note: For 'cover' fit, detections are tricky. 
-                // We use detections on the video element directly which handles resolution
                 const detections = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-
                 if (!detections) {
                     showToast("لم يتم اكتشاف وجه! اقترب من الكاميرا");
                     btn.innerText = originalText;
                     btn.disabled = false;
                     return;
                 }
-
                 if (window.saveUserToFirebase) {
                     await window.saveUserToFirebase(name, id, detections.descriptor);
                 }
-                
                 document.getElementById('reg-name').value = '';
                 document.getElementById('reg-id').value = '';
-
             } catch (err) {
                 console.error(err);
                 showToast("حدث خطأ أثناء التسجيل");
@@ -525,30 +726,21 @@
             }
         }
 
-        // --- Core: Recognize User (Attendance) ---
         async function startRecognition() {
             if (!modelsLoaded) return;
-
             const video = document.getElementById('video-auth');
             const matcher = window.getFaceMatcher ? window.getFaceMatcher() : null;
-
             if (!matcher) {
                 showToast("لا يوجد موظفين مسجلين");
                 return;
             }
-
             showToast("جاري التحقق...");
-
             try {
                 const detection = await faceapi.detectSingleFace(video).withFaceLandmarks().withFaceDescriptor();
-
                 if (detection) {
                     const bestMatch = matcher.findBestMatch(detection.descriptor);
-                    
                     if (bestMatch.label !== 'unknown') {
-                        if (window.logAttendance) {
-                            window.logAttendance(bestMatch.label);
-                        }
+                        if (window.logAttendance) window.logAttendance(bestMatch.label);
                     } else {
                         showToast("وجه غير معروف");
                     }
@@ -562,7 +754,6 @@
         }
 
         window.addEventListener('load', loadModels);
-
     </script>
 </body>
 </html>
